@@ -14,6 +14,7 @@ function main(input) {
     listB.push(b);
   }
 
+  // 1st task
   listA.sort((a, b) => a - b);
   listB.sort((a, b) => a - b);
 
@@ -21,7 +22,20 @@ function main(input) {
   for (let i = 0; i < listA.length; i++) {
     sum += Math.abs(listA[i] - listB[i]);
   }
-  console.log(sum);
+  console.log("part 1:", sum);
+
+  // 2nd task
+  const count = new Map();
+  for (const a of listB) {
+    count.set(a, (count.get(a) || 0) + 1);
+  }
+
+  let similarity = 0;
+  for (const a of listA) {
+    similarity += a * (count.get(a) || 0);
+  }
+
+  console.log("part 2:", similarity);
 }
 
 readFile(path.resolve(import.meta.dirname, "./input.txt"), "utf8").then(main);
