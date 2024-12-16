@@ -24,6 +24,10 @@ export class Vec2D {
     return this.x === other.x && this.y === other.y;
   }
 
+  hash() {
+    return this.y | (this.x << 16);
+  }
+
   toString() {
     return `(${this.x},${this.y})`;
   }

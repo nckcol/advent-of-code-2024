@@ -93,6 +93,10 @@ export class Map2D {
     ]);
   }
 
+  size() {
+    return this.end.add(this.start.mul(-1)).add(new Vec2D([1, 1]));
+  }
+
   toString() {
     let str = "";
     for (const [_y, row] of this.map) {

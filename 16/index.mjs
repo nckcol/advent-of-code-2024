@@ -2,11 +2,8 @@ import { readFile } from "fs/promises";
 import path from "path";
 import { Map2D } from "./map2d.mjs";
 import { Vec2D } from "./vec2d.mjs";
-
-const MOVE_RIGHT = ">";
-const MOVE_UP = "^";
-const MOVE_LEFT = "<";
-const MOVE_DOWN = "v";
+import { Heap } from "./heap.mjs";
+import * as Dir from "./dir.mjs";
 
 const WALL = "#";
 const EMPTY = ".";
@@ -36,8 +33,9 @@ async function main(input) {
     }
   }
 
-  print(map, start, end);
+  // print(map, start, end);
 
+  console.time("solve");
   const solution = solve(map, start, end);
   let min = Infinity;
   for (const deer of solution) {
@@ -45,16 +43,18 @@ async function main(input) {
       min = deer.score;
     }
   }
+  console.timeEnd("solve");
 
   console.log("part 1:", min);
 
-  const all = solution.filter((d) => d.score === min);
+  console.time("unique seats");
   const seats = new Set();
-  for (const deer of all) {
+  for (const deer of solution) {
     for (const point of deer.points) {
       seats.add(point.toString());
     }
   }
+  console.timeEnd("unique seats");
 
   // +1 because the end point is not included in the set
   console.log("part 2:", seats.size + 1);
@@ -63,58 +63,92 @@ async function main(input) {
 readFile(path.resolve(import.meta.dirname, "./input.txt"), "utf8").then(main);
 
 function solve(map, start, end) {
-  const complete = [];
-  const minScore = new Map();
-  const deer = {
-    pos: start,
-    dir: new Vec2D([1, 0]),
-    score: 0,
-    steps: [],
-    points: [],
-  };
+  const mapSize = map.size();
+  const maxSteps = mapSize.x * mapSize.y;
 
-  function isComplete(deer) {
+  const minCost = new Map();
+  let bestCost = Infinity;
+  let complete = [];
+
+  function shouldExplore(deer) {
+    if (deer.points.length > maxSteps) {
+      // we have explored too much
+      return false;
+    }
+
+    if (map.get(deer.pos) === WALL) {
+      // we hit a wall
+      return false;
+    }
+
+    const k = hash(deer);
+    if (minCost.has(k) && minCost.get(k) < cost(deer)) {
+      // we have already visited this position with a lower score
+      return false;
+    }
+
+    return true;
+  }
+
+  function next(deer) {
+    return [rotateCW, rotateCCW, move]
+      .map((f) => f(deer))
+      .filter(shouldExplore);
+  }
+
+  function finish(deer) {
     return deer.pos.is(end);
   }
 
-  function serialize(deer) {
-    return `${deer.pos.toString()};${deer.dir.toString()}`;
-  }
+  const queue = Heap(compare);
+  queue.push(init(start));
 
-  const queue = [deer];
-  while (queue.length > 0) {
-    const current = queue.shift();
-    if (map.get(current.pos) === WALL) {
+  while (queue.size() > 0) {
+    const current = queue.pop();
+    minCost.set(hash(current), cost(current));
+
+    if (finish(current)) {
+      if (cost(current) < bestCost) {
+        bestCost = cost(current);
+        complete = [current];
+      } else {
+        complete.push(current);
+      }
       continue;
     }
 
-    if (
-      minScore.has(serialize(current)) &&
-      minScore.get(serialize(current)) < current.score
-    ) {
-      continue;
-    }
-
-    minScore.set(serialize(current), current.score);
-
-    if (isComplete(current)) {
-      complete.push(current);
-      continue;
-    }
-
-    const next = [rotateCW, rotateCCW, move].map((f) => f(current));
-    queue.push(...next);
+    queue.push(...next(current));
   }
 
   return complete;
 }
 
+function init(pos) {
+  return {
+    pos,
+    dir: Dir.EAST,
+    score: 0,
+    points: [],
+  };
+}
+
+function hash(deer) {
+  return deer.pos.y | (deer.pos.x << 16) | (deer.dir << 24);
+}
+
+function cost(deer) {
+  return deer.score;
+}
+
+function compare(a, b) {
+  return cost(a) - cost(b);
+}
+
 function move(deer) {
   return {
     ...deer,
-    pos: deer.pos.add(deer.dir),
+    pos: deer.pos.add(Dir.toVec2D(deer.dir)),
     score: deer.score + 1,
-    steps: [...deer.steps, "M"],
     points: [...deer.points, deer.pos],
   };
 }
@@ -122,18 +156,16 @@ function move(deer) {
 function rotateCW(deer) {
   return {
     ...deer,
-    dir: new Vec2D([-deer.dir.y, deer.dir.x]),
+    dir: Dir.cw(deer.dir),
     score: deer.score + 1000,
-    steps: [...deer.steps, "CW"],
   };
 }
 
 function rotateCCW(deer) {
   return {
     ...deer,
-    dir: new Vec2D([deer.dir.y, -deer.dir.x]),
+    dir: Dir.ccw(deer.dir),
     score: deer.score + 1000,
-    steps: [...deer.steps, "CCW"],
   };
 }
 
